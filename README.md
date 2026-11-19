@@ -12,7 +12,7 @@ library.
 
 ## Usage
 
-Requires zig 0.15.1.
+Requires zig 0.17.1.
 
 Add `zig-wav-io` to your `build.zig.zon`:
 ```bash
@@ -44,15 +44,18 @@ const std = @import("std");
 const wav_io = @import("wav_io");
 
 pub fn main(
+    init: std.process.Init,
 ) !void 
 {
+    const io = init.io;
+
     // open the file
-    var file = try std.fs.cwd().openFile("sine.wav", .{});
-    defer file.close();
+    var file = try std.Io.Dir.cwd().openFile(io, "sine.wav", .{});
+    defer file.close(io);
 
     // build the reader
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     // build the decoder
     var wav_decoder = try wav_io.Decoder.init(&f_reader.interface);
@@ -109,8 +112,11 @@ const wav_io = @import("wav_io");
 
 /// Generate mono wav file that plays 10 second sine wave.
 pub fn main(
+    init: std.process.Init,
 ) !void 
 {
+    const io = init.io;
+
     const SampleType = f32;
 
     // describe the wav data
@@ -131,15 +137,16 @@ pub fn main(
     );
 
     // open a file handle for writing
-    var file = try std.fs.cwd().createFile(
+    var file = try std.Io.Dir.cwd().createFile(
+        io,
         FILENAME,
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     // make a writer on that file
     var buf:[1024]u8 = undefined;
-    var f_writer = file.writer(&buf);
+    var f_writer = file.writer(io, &buf);
 
     // encode and write to the f_writer.interface
     try wav_io.write_wav(
@@ -169,11 +176,12 @@ const wav_io = @import("wav_io");
 
 /// Generate mono wav file that plays 10 second sine wave.
 pub fn main(
+    init: std.process.Init,
 ) !void 
 {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const alloc = gpa.allocator();
+    const io = init.io;
+
+    const alloc = init.gpa;
 
     const SampleType = f32;
 
@@ -185,8 +193,8 @@ pub fn main(
         duration_seconds * sample_rate * num_channels
     );
 
-    var file = try std.fs.cwd().createFile("givemeasine.wav", .{});
-    defer file.close();
+    var file = try std.Io.Dir.cwd().createFile(io, "givemeasine.wav", .{});
+    defer file.close(io);
 
     // generate the samples
     const sample_buffer = try alloc.alloc(SampleType, nsamples);
@@ -199,15 +207,16 @@ pub fn main(
     );
 
     // open a file handle for writing
-    var file = try std.fs.cwd().createFile(
+    var file = try std.Io.Dir.cwd().createFile(
+        io,
         "sine.wav",
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     // make a writer on that file
     var buf:[1024]u8 = undefined;
-    var f_writer = file.writer(&buf);
+    var f_writer = file.writer(io, &buf);
 
     // encode and write to the f_writer.interface
     var encoder = try wav_io.Encoder(i24).init(

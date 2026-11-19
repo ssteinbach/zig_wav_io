@@ -6,6 +6,7 @@ const FILENAME = "sine.wav";
 
 /// example usage of the writer
 pub fn example_write_wav(
+    io: std.Io,
     comptime SampleType: type,
     samples_to_encode: []SampleType,
     sample_rate: usize,
@@ -14,15 +15,16 @@ pub fn example_write_wav(
 {
 
     // open a file handle for writing
-    var file = try std.fs.cwd().createFile(
+    var file = try std.Io.Dir.cwd().createFile(
+        io,
         FILENAME,
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     // make a writer on that file
     var buf:[1024]u8 = undefined;
-    var f_writer = file.writer(&buf);
+    var f_writer = file.writer(io, &buf);
 
     // encode and write to the f_writer.interface
     try wav_io.write_wav(
@@ -43,6 +45,7 @@ pub fn example_write_wav(
 
 /// example usage of the writer
 pub fn example_write_encoder(
+    io: std.Io,
     comptime SampleType: type,
     samples_to_encode: []SampleType,
     sample_rate: usize,
@@ -50,15 +53,16 @@ pub fn example_write_encoder(
 ) !void 
 {
     // open a file handle for writing
-    var file = try std.fs.cwd().createFile(
+    var file = try std.Io.Dir.cwd().createFile(
+        io,
         FILENAME,
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     // make a writer on that file
     var buf:[1024]u8 = undefined;
-    var f_writer = file.writer(&buf);
+    var f_writer = file.writer(io, &buf);
 
     // encode and write to the f_writer.interface
     var encoder = try wav_io.Encoder(i24).init(
@@ -81,15 +85,16 @@ pub fn example_write_encoder(
 }
 
 pub fn example_read_buffered(
+    io: std.Io,
 ) !void
 {
     // open the file
-    var file = try std.fs.cwd().openFile(FILENAME, .{});
-    defer file.close();
+    var file = try std.Io.Dir.cwd().openFile(io, FILENAME, .{});
+    defer file.close(io);
 
     // build the reader
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     // build the decoder
     var wav_decoder = try wav_io.Decoder.init(&f_reader.interface);
@@ -131,15 +136,16 @@ pub fn example_read_buffered(
 
 pub fn example_read_simple(
     allocator: std.mem.Allocator,
+    io: std.Io,
 ) !void
 { 
     // open the file
-    var file = try std.fs.cwd().openFile(FILENAME, .{});
-    defer file.close();
+    var file = try std.Io.Dir.cwd().openFile(io, FILENAME, .{});
+    defer file.close(io);
 
     // build the reader
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     // build the decoder
     var wav_decoder = try wav_io.Decoder.init(&f_reader.interface);
@@ -172,6 +178,7 @@ pub fn example_read_simple(
 /// Generate mono wav file
 /// File is a 6 second sine wave, 3s of A 440 followed by 3s of middle C
 pub fn main(
+    init: std.process.Init,
 ) !void 
 {
     // encoding a wav file
@@ -207,6 +214,7 @@ pub fn main(
         );
 
         try example_write_wav(
+            init.io,
             SampleType,
             &samples_to_encode,
             sample_rate,
@@ -214,6 +222,7 @@ pub fn main(
         );
 
         try example_write_encoder(
+            init.io,
             SampleType,
             &samples_to_encode,
             sample_rate,
@@ -221,12 +230,9 @@ pub fn main(
         );
     }
 
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    const allocator = gpa.allocator();
-
     // decoding a wav file
     {
-        try example_read_simple(allocator);
-        try example_read_buffered();
+        try example_read_simple(init.gpa, init.io);
+        try example_read_buffered(init.io);
     }
 }

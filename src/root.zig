@@ -56,8 +56,8 @@ const FormatInfo = packed struct {
     /// format function for `FormatInfo`
     pub fn format(
         self: @This(),
-        writer: *std.io.Writer,
-    ) std.io.Writer.Error!void
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void
     {
         try writer.print(
             (
@@ -572,9 +572,18 @@ pub fn Encoder(
             //      write with the assumption of 32 bit alignment
             if (NewSampleType == EncodedSampleType and EncodedSampleType != i24)
             {
+                // writeSliceEndian only accepts int/enum/struct elements, so
+                // floats are written as their same-sized bit pattern
+                const WireType = switch (@typeInfo(EncodedSampleType)) {
+                    .float => @Int(
+                        .unsigned,
+                        @bitSizeOf(EncodedSampleType),
+                    ),
+                    else => EncodedSampleType,
+                };
                 try writer.writeSliceEndian(
-                    EncodedSampleType,
-                    new_sample_buf,
+                    WireType,
+                    @ptrCast(new_sample_buf),
                     .little,
                 );
             }
@@ -599,9 +608,9 @@ pub fn Encoder(
                         f32 => {
                             // individually convert each sample to the target type
                             // and write to output buffer
-                            try writer.writeSliceEndian(
-                                EncodedSampleType,
-                                &.{ new_sample_dst_type },
+                            try writer.writeInt(
+                                u32,
+                                @bitCast(new_sample_dst_type),
                                 .little,
                             );
                         },
@@ -699,15 +708,18 @@ pub fn write_wav(
 
 test "pcm(bits=8) sample_rate=22050 channels=1" 
 {
+    const io = std.testing.io;
+
     // @TODO: use the build to find the test data
-    var file = try std.fs.cwd().openFile(
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/pcm8_22050_mono.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -746,16 +758,19 @@ test "pcm(bits=8) sample_rate=22050 channels=1"
 
 test "pcm(bits=16) sample_rate=44100 channels=2" 
 {
+    const io = std.testing.io;
+
     const data_len: usize = 312542;
 
-    var file = try std.fs.cwd().openFile(
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/pcm16_44100_stereo.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -812,14 +827,17 @@ test "pcm(bits=16) sample_rate=44100 channels=2"
 
 test "pcm(bits=24) sample_rate=48000 channels=1" 
 {
-    var file = try std.fs.cwd().openFile(
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/pcm24_48000_mono.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -881,14 +899,17 @@ test "pcm(bits=24) sample_rate=48000 channels=1"
 
 test "pcm(bits=24) sample_rate=44100 channels=2" 
 {
-    var file = try std.fs.cwd().openFile(
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/pcm24_44100_stereo.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -930,15 +951,18 @@ test "pcm(bits=24) sample_rate=44100 channels=2"
 
 test "ieee_float(bits=32) sample_rate=48000 channels=2" 
 {
-    var file = try std.fs.cwd().openFile(
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/float32_48000_stereo.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
 
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -976,14 +1000,17 @@ test "ieee_float(bits=32) sample_rate=48000 channels=2"
 
 test "ieee_float(bits=32) sample_rate=96000 channels=2" 
 {
-    var file = try std.fs.cwd().openFile(
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/float32_96000_stereo.wav",
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -1027,14 +1054,17 @@ test "ieee_float(bits=32) sample_rate=96000 channels=2"
 
 test "error truncated" 
 {
-    var file = try std.fs.cwd(
-        ).openFile("test/error-trunc.wav",
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
+        "test/error-trunc.wav",
         .{},
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -1051,14 +1081,17 @@ test "error truncated"
 
 test "error data_size too big" 
 {
-    var file = try std.fs.cwd().openFile(
+    const io = std.testing.io;
+
+    var file = try std.Io.Dir.cwd().openFile(
+        io,
         "test/error-data_size1.wav",
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     var rbuf:[1024]u8 = undefined;
-    var f_reader = file.reader(&rbuf);
+    var f_reader = file.reader(io, &rbuf);
 
     var wav_decoder = try Decoder.init(&f_reader.interface);
 
@@ -1269,6 +1302,8 @@ test "encode-decode sine"
 
 test "sine example test"
 {
+    const io = std.testing.io;
+
     // for testsing
     const alloc = std.testing.allocator;
 
@@ -1294,15 +1329,17 @@ test "sine example test"
     );
 
     // open a file handle for writing
-    const tmpdir = std.testing.tmpDir(.{});
+    var tmpdir = std.testing.tmpDir(.{});
+    defer tmpdir.cleanup();
     var file = try tmpdir.dir.createFile(
+        io,
         "givemeasine.wav",
         .{}
     );
-    defer file.close();
+    defer file.close(io);
 
     var buf:[1024]u8 = undefined;
-    var f_writer = file.writer(&buf);
+    var f_writer = file.writer(io, &buf);
 
     // Encode samples as 16-bit PCM int.
     var encoder = try Encoder(i16).init(
@@ -1316,6 +1353,8 @@ test "sine example test"
 
 test "open and read each audio file"
 {
+    const io = std.testing.io;
+
     const allocator = std.testing.allocator;
 
     const FILES:[]const []const u8 = &.{
@@ -1333,14 +1372,15 @@ test "open and read each audio file"
         for (FILES)
             |fname|
         {
-            var file = try std.fs.cwd().openFile(
+            var file = try std.Io.Dir.cwd().openFile(
+                io,
                 fname,
                 .{},
             );
-            defer file.close();
+            defer file.close(io);
 
             var buf:[1024]u8 = undefined;
-            var f_reader = file.reader(&buf);
+            var f_reader = file.reader(io, &buf);
             var dec = try Decoder.init(&f_reader.interface);
 
             const outbuf = try allocator.alloc(
@@ -1374,17 +1414,19 @@ test "open and read each audio file"
                 )
             );
 
-            const tmpdir = std.testing.tmpDir(.{});
+            var tmpdir = std.testing.tmpDir(.{});
+            defer tmpdir.cleanup();
 
             // write back out
             {
                 var out_file = try tmpdir.dir.createFile(
+                    io,
                     "result.wav",
                     .{}
                 );
-                defer out_file.close();
+                defer out_file.close(io);
 
-                var w_out = out_file.writer(&buf);
+                var w_out = out_file.writer(io, &buf);
                 var enc = try Encoder(DestType).init(
                     dec.fmt.sample_rate,
                     dec.fmt.channels,
@@ -1402,12 +1444,13 @@ test "open and read each audio file"
             // read it back in
             {
                 var test_file = try tmpdir.dir.openFile(
+                    io,
                     "result.wav",
                     .{}
                 );
-                defer test_file.close();
+                defer test_file.close(io);
 
-                var r_test = test_file.reader(&buf);
+                var r_test = test_file.reader(io, &buf);
                 var dec_test = try Decoder.init(&r_test.interface);
 
                 try std.testing.expectEqual(
@@ -1454,6 +1497,8 @@ test "open and read each audio file"
 
 test "write_wav / read_wav test"
 {
+    const io = std.testing.io;
+
     const DecodedSampleType = f32;
 
     // describe the wav data
@@ -1474,18 +1519,20 @@ test "write_wav / read_wav test"
         .{},
     );
     // open a file handle for writing
-    const tmpdir = std.testing.tmpDir(.{});
+    var tmpdir = std.testing.tmpDir(.{});
+    defer tmpdir.cleanup();
 
     // write test
     {
         var file = try tmpdir.dir.createFile(
+            io,
             "sine.wav",
             .{},
         );
-        defer file.close();
+        defer file.close(io);
 
         var buf:[1024]u8 = undefined;
-        var f_writer = file.writer(&buf);
+        var f_writer = file.writer(io, &buf);
 
         try write_wav(
             &f_writer.interface,
@@ -1502,13 +1549,14 @@ test "write_wav / read_wav test"
     // read_wav test
     {
         var file = try tmpdir.dir.openFile(
+            io,
             "sine.wav",
             .{},
         );
-        defer file.close();
+        defer file.close(io);
 
         var buf:[1024]u8 = undefined;
-        var reader = file.reader(&buf);
+        var reader = file.reader(io, &buf);
 
         var decoded_sample_buffer:[nsamples]DecodedSampleType = undefined;
 

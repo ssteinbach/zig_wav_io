@@ -156,7 +156,7 @@ fn test_downward_conversions(
     try std.testing.expectApproxEqAbs(float32, convert(f32, int24), tolerance * 2.0);
     try std.testing.expectApproxEqAbs(float32, convert(f32, int32), tolerance);
 
-    try std.testing.expectApproxEqAbs(uint8, convert(u8, float32), 1);
+    try expectApproxEqualInt(uint8, convert(u8, float32), 1);
     try expectApproxEqualInt(int16, convert(i16, float32), 2);
     try expectApproxEqualInt(int24, convert(i24, float32), 2);
     try expectApproxEqualInt(int32, convert(i32, float32), 200);
